@@ -139,6 +139,23 @@ api_login() {
                 "${login_url}" \
                 2>/dev/null || true)
             if echo "${login_response}" | jq -e '.success == true' >/dev/null 2>&1; then
+                # Login resets the CSRF token in 3x-ui v3.12.0.
+                # Refresh the token and persist the authenticated session cookie.
+                csrf_response=$(curl -sk \
+                    --connect-timeout 2 \
+                    --max-time 5 \
+                    -b "${API_COOKIE_FILE}" \
+                    -c "${API_COOKIE_FILE}" \
+                    "${csrf_url}" \
+                    2>/dev/null || true)
+                csrf_token=$(echo "${csrf_response}" \
+                    | jq -r 'if .success == true and (.obj | type == "string") then .obj else empty end' \
+                    2>/dev/null || true)
+                if [[ -z "${csrf_token}" ]]; then
+                    msg_err "Failed to refresh CSRF token after login"
+                    return 1
+                fi
+                API_CSRF_TOKEN="${csrf_token}"
                 return 0
             fi
         fi
